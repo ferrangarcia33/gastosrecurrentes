@@ -419,6 +419,29 @@ body {
   box-sizing: border-box;
 }
 
+/* Historial de gastos */
+#gh-modal { display:none; position:fixed; inset:0; background:rgba(0,0,0,.6); z-index:250; align-items:center; justify-content:center; padding:1rem; backdrop-filter:blur(6px); }
+#gh-modal.open { display:flex; }
+.gh-box { max-width:460px; }
+.gh-total { display:flex; justify-content:space-between; align-items:baseline; background:var(--surface2); border:1px solid var(--border); border-radius:var(--radius-xs); padding:10px 14px; margin-bottom:12px; font-size:12px; color:var(--text3); }
+.gh-total strong { font-size:15px; color:var(--text); }
+.gh-list { display:flex; flex-direction:column; gap:6px; margin-bottom:1.25rem; }
+.gh-item { background:var(--surface2); border:1px solid var(--border); border-radius:var(--radius-xs); padding:10px 12px; }
+.gh-item-top { display:flex; align-items:center; gap:8px; }
+.gh-item-main { flex:1; min-width:0; }
+.gh-item-title { font-size:13px; font-weight:600; color:var(--text); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.gh-item-title.untitled { color:var(--text3); font-weight:500; font-style:italic; }
+.gh-item-date { font-size:11px; color:var(--text3); margin-top:2px; }
+.gh-item-amount { font-size:13px; font-weight:700; color:var(--text); white-space:nowrap; }
+.gh-item-btn { background:none; border:1px solid var(--border2); border-radius:var(--radius-xs); color:var(--text3); font-size:12px; padding:3px 7px; cursor:pointer; font-family:'Inter',sans-serif; }
+.gh-item-btn:hover { color:var(--text); }
+.gh-item-btn.del:hover { color:var(--red); border-color:var(--red); }
+.gh-item.legacy { opacity:.75; }
+.gh-month-head { font-size:10px; text-transform:uppercase; letter-spacing:.1em; color:var(--text3); font-weight:600; margin:8px 0 0; }
+.gh-edit { margin-top:10px; }
+.gh-edit .field { margin-bottom:10px; }
+.gh-del-row { display:flex; justify-content:flex-end; align-items:center; gap:8px; margin-top:8px; font-size:12px; color:var(--text2); }
+
 /* Plus modal steps */
 #inv-plus-modal { display:none; position:fixed; inset:0; background:rgba(0,0,0,.6); z-index:250; align-items:center; justify-content:center; padding:1rem; backdrop-filter:blur(6px); }
 #inv-plus-modal.open { display:flex; }
@@ -727,7 +750,7 @@ body {
 .chart-month-label { font-size: 8.5px; color: var(--text3); font-family: 'Inter', sans-serif; font-weight: 500; text-transform: uppercase; }
 .chart-month-label.cur { color: var(--text2); font-weight: 700; }
 .chart-grid { position: absolute; top: 0; left: 0; right: 0; bottom: 24px; pointer-events: none; }
-.chart-grid-line { position: absolute; left: 0; right: 0; border-top: 1px dashed var(--border2); }
+.chart-grid-line { position: absolute; left: 0; right: 0; height: 0; border-top: 1px dashed var(--border2); }
 .chart-grid-label { position: absolute; left: 0; font-size: 9px; color: var(--text3); font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Segoe UI', system-ui, sans-serif; transform: translateY(-50%); padding-right: 4px; }
 .chart-legend { display: flex; gap: 16px; margin-top: 12px; justify-content: center; flex-wrap: wrap; padding: 0 20px; }
 .chart-legend-item { display: flex; align-items: center; gap: 5px; font-size: 10px; color: var(--text3); font-family: 'Inter', sans-serif; }
@@ -2058,6 +2081,14 @@ body.light .tag { background: var(--surface2); }
     <!-- Step 2: enter amount + confirm -->
     <div class="inv-plus-step" id="inv-plus-step2">
       <div style="font-size:11px;color:var(--text3);margin-bottom:10px;font-family:'Inter',sans-serif;" id="inv-plus-month-label"></div>
+      <div class="field">
+        <label for="inv-plus-date">Fecha</label>
+        <input type="date" id="inv-plus-date" onchange="invPlusDateChanged()" oninput="invPlusDateChanged()">
+      </div>
+      <div class="field">
+        <label for="inv-plus-title-input">Título (opcional)</label>
+        <input type="text" id="inv-plus-title-input" maxlength="120" placeholder="ej. Repsol autovía" onkeydown="if(event.key==='Enter')confirmInvPlus()">
+      </div>
       <div class="inv-plus-amount-row">
         <span class="inv-plus-amount-label" id="inv-plus-amount-label">Importe a añadir (€)</span>
         <input type="text" inputmode="decimal" class="inv-plus-amount-input" id="inv-plus-amount" aria-labelledby="inv-plus-amount-label"
@@ -2065,9 +2096,24 @@ body.light .tag { background: var(--surface2); }
       </div>
       <div class="inv-plus-preview" id="inv-plus-preview" style="display:none;"></div>
       <div style="display:flex;gap:8px;justify-content:flex-end;">
-        <button class="btn-cancel" onclick="invPlusBack()">← Atrás</button>
+        <button class="btn-cancel" onclick="closeInvPlus()">Cancelar</button>
         <button class="btn-save" onclick="confirmInvPlus()">Confirmar</button>
       </div>
+    </div>
+  </div>
+</div>
+
+<!-- Modal: historial de gastos -->
+<div id="gh-modal" role="dialog" aria-modal="true" aria-labelledby="gh-title" onclick="if(event.target===this)closeGastoHist()">
+  <div class="inv-plus-box gh-box">
+    <h3 id="gh-title">Historial de gastos</h3>
+    <div class="two-col">
+      <div class="field"><label for="gh-folder">Carpeta</label><select id="gh-folder" onchange="ghFolderChanged()"></select></div>
+      <div class="field"><label for="gh-row">Gasto</label><select id="gh-row" onchange="ghRowChanged()"></select></div>
+    </div>
+    <div id="gh-content"></div>
+    <div style="display:flex;justify-content:flex-end;">
+      <button class="btn-cancel" onclick="closeGastoHist()">Cerrar</button>
     </div>
   </div>
 </div>
@@ -2215,6 +2261,9 @@ async function doTokenRefresh() {
       body: JSON.stringify({ refresh_token: user.refresh_token })
     });
     if (currentUser !== user) return false;
+    // 5xx / 429 son errores transitorios del servidor, no un rechazo de la sesión:
+    // se tratan como un fallo de red (reintento con backoff) en vez de cerrar la sesión.
+    if (res.status >= 500 || res.status === 429) throw new Error('refresh: HTTP ' + res.status);
     if (!res.ok) { currentUser = null; localStorage.removeItem('auth_user'); showSessionExpired(); _logoutIfAppVisible(); return false; }
     const data = await res.json();
     if (currentUser !== user) return false;
@@ -2252,7 +2301,7 @@ async function doTokenRefresh() {
 function _logoutIfAppVisible() {
   if (document.getElementById('auth-overlay').classList.contains('hidden')) {
     closeModal(); closePMModal(); closeCatModal(); closeConfirm(); closeCalcModal(); closeHistModal();
-    closeTxnModal(); closeTxnDelConfirm(); closeGGModal(); closeGGDelConfirm();
+    closeTxnModal(); closeTxnDelConfirm(); closeGGModal(); closeGGDelConfirm(); closeGastoHist();
     doLogout();
   }
 }
@@ -2461,6 +2510,12 @@ function doLogout() {
   closeAdvanceDateConfirm();
   // Cerrar el modal de añadir importe al mes si estaba abierto
   closeInvPlus();
+  closeGastoHist();
+  // Cerrar el resto de diálogos: "Salir" es alcanzable con Tab aunque haya un modal
+  // abierto, y el modal seguiría abierto (con los datos y borradores del usuario
+  // anterior) al iniciar sesión el siguiente usuario.
+  closeModal(); closePMModal(); closeCatModal(); closeConfirm(); closeCalcModal(); closeHistModal();
+  closeTxnModal(); closeTxnDelConfirm(); closeGGModal(); closeGGDelConfirm();
   // Reset visual theme to dark so the login screen doesn't inherit
   // the previous user's theme (B1: theme not reset on logout)
   document.body.classList.remove('light');
@@ -2846,7 +2901,8 @@ function parseNumInput(value) {
     // Solo punto: si tiene más de 2 decimales o varios puntos, es separador de miles
     const parts = s.split('.');
     const lastPart = parts[parts.length - 1];
-    if (parts.length > 2 || lastPart.length > 2) {
+    // Con parte entera vacía o cero ("0.125", "-0.5") el punto no puede ser de miles
+    if ((parts.length > 2 || lastPart.length > 2) && !/^[-+]?0*$/.test(parts[0])) {
       s = s.replace(/\./g, '');
     }
     // si no, dejarlo como decimal (233.65 -> 233.65)
@@ -3372,7 +3428,7 @@ document.addEventListener('keydown', e => {
                     ['pf-txn-del-confirm', closeTxnDelConfirm], ['budget-del-confirm', closeBudgetDelConfirm]];
     const top = nested.find(([id]) => document.getElementById(id).classList.contains('open'));
     if (top) { top[1](); return; }
-    closeModal(); closePMModal(); closeCatModal(); closeConfirm(); closeCalcModal(); closeBudgetModal(); closeBudgetDelConfirm(); closeHistModal(); closeInvPlus(); closeCopyConfirm(); closeAdvanceDateConfirm(); closeTxnModal(); closeTxnDelConfirm(); closeGGModal(); closeGGDelConfirm(); }
+    closeModal(); closePMModal(); closeCatModal(); closeConfirm(); closeCalcModal(); closeBudgetModal(); closeBudgetDelConfirm(); closeHistModal(); closeInvPlus(); closeCopyConfirm(); closeAdvanceDateConfirm(); closeTxnModal(); closeTxnDelConfirm(); closeGGModal(); closeGGDelConfirm(); closeGastoHist(); }
   if (e.key === 'Enter') {
     // Con la confirmación de avanzar fecha abierta encima del modal, Enter no debe guardar el gasto de debajo
     if (document.getElementById('modal').classList.contains('open') && !document.getElementById('advance-date-confirm').classList.contains('open')) {
@@ -3542,7 +3598,7 @@ async function changeInvYear(delta) {
   // año nuevo. Se cierran antes de sustituir invYear/yearData.
   if (_pendingDeleteSection !== null) closeConfirm();
   closeInvPlus(); closeTxnDelConfirm(); closeTxnModal();
-  closeGGDelConfirm(); closeGGModal(); closeCopyConfirm();
+  closeGGDelConfirm(); closeGGModal(); closeCopyConfirm(); closeGastoHist();
   _invYearTarget = null;
   invYear = target;
   yearData = loaded;
@@ -3637,10 +3693,14 @@ function makeIslandGastos(tableRows) {
   const addBtn   = `<button class="inv-island-add" onclick="addSectionRow('gastos')">+ fila</button>`;
   const groupBtn = `<button class="inv-island-add" onclick="openGGModal()" title="Crear o editar apartados">+ apartado</button>`;
   const copyBtn  = `<button class="inv-copy-prev-btn" onclick="copyFromPrevYear('gastos')" title="Copiar filas del año anterior">↑ año anterior</button>`;
+  const ghBtn    = `<button class="inv-hist-btn" onclick="openGastoHist()">
+        <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+        Historial
+      </button>`;
   return `
     <div class="inv-island island-gastos">
       <div class="inv-island-header">
-        <div style="display:flex;gap:8px;align-items:center;"><span class="inv-island-title">Gastos</span></div>
+        <div style="display:flex;gap:8px;align-items:center;"><span class="inv-island-title">Gastos</span>${ghBtn}</div>
         <div style="display:flex;gap:6px;align-items:center;">${copyBtn}${groupBtn}${addBtn}</div>
       </div>
       <div class="inv-table-wrap"><table class="inv-table">
@@ -4251,6 +4311,10 @@ const CC_PERIODIC_FREQS = {
   semiannual: { label: 'Semestral',   perYear: 2  },
   annual:     { label: 'Anual',       perYear: 1  },
 };
+// Límite de años de la simulación: sin él, un valor enorme (p. ej. 1000000) genera
+// cientos de miles de nodos SVG o un RangeError en Math.max(...), y como _ccSave()
+// guarda antes de calcular, el valor quedaba persistido y la calculadora fallaba en cada carga.
+const CC_MAX_YEARS = 100;
 
 let _ccState = {
   initial: 1000,
@@ -4307,7 +4371,7 @@ async function _ccLoad() {
 // withPeriodic=true: aporte inicial + aportaciones periódicas.
 // withPeriodic=false: aporte único equivalente al total que se habría aportado.
 function simulateCompound(state, withPeriodic) {
-  const months = Math.round(state.years * 12);
+  const months = Math.round(Math.min(state.years, CC_MAX_YEARS) * 12);
   const annualRate = (parseFloat(state.rate) || 0) / 100;
   const monthlyRate = annualRate / 12;
   const periodicPerYear = CC_PERIODIC_FREQS[state.periodicFreq].perYear;
@@ -4448,7 +4512,12 @@ function ccUpdateField(field, value) {
   if (field === 'periodicFreq') {
     _ccState[field] = value;
   } else {
-    const v = parseNumInput(value);
+    let v = parseNumInput(value);
+    if (field === 'years' && v > CC_MAX_YEARS) {
+      v = CC_MAX_YEARS;
+      const yearsEl = document.getElementById('cc-years');
+      if (yearsEl) yearsEl.value = trimNum(v);
+    }
     _ccState[field] = v;
   }
   _ccSave();
@@ -4485,8 +4554,8 @@ function ccKpisHtml(result, taxRate) {
   const netRows = hasTax ? `
     <div class="pf-kpi">
       <div class="pf-kpi-label">Intereses netos (tras impuestos)</div>
-      <div class="pf-kpi-value kpi-green">+${fmtEur(result.interestNet)}</div>
-      <div class="pf-kpi-sub">Impuesto: -${fmtEur(result.interest - result.interestNet)}</div>
+      <div class="pf-kpi-value kpi-green">${result.interestNet >= 0 ? '+' : ''}${fmtEur(result.interestNet)}</div>
+      <div class="pf-kpi-sub">Impuesto: ${fmtEur(-(result.interest - result.interestNet))}</div>
     </div>
     <div class="pf-kpi">
       <div class="pf-kpi-label">Valor final neto</div>
@@ -4503,7 +4572,7 @@ function ccKpisHtml(result, taxRate) {
     </div>
     <div class="pf-kpi">
       <div class="pf-kpi-label">Intereses generados</div>
-      <div class="pf-kpi-value kpi-green">+${fmtEur(result.interest)}</div>
+      <div class="pf-kpi-value kpi-green">${result.interest >= 0 ? '+' : ''}${fmtEur(result.interest)}</div>
     </div>${netRows}`;
 }
 
@@ -4680,8 +4749,8 @@ function makeChartIsland(ing, gas, ahorroMonthly, tasaMonthly) {
   for (let i = 1; i <= 4; i++) {
     const val = maxVal * i / 4;
     const isTop = i === 4;
-    // Números redondos excepto el máximo real
-    const label = isTop ? fmtEur(val).replace(' €','') : Math.round(val).toLocaleString('de-DE');
+    // Valor exacto de cada línea (mismo formato que el máximo)
+    const label = fmtEur(val).replace(' €','');
     gridLines.push({ val, bottom: Math.round(val / maxVal * BAR_MAX), label });
   }
 
@@ -6035,34 +6104,56 @@ function fmtInvEur(n) {
   return (n < 0 ? '-' : '') + int.replace(/\B(?=(\d{3})+(?!\d))/g, '.') + ',' + dec + ' €';
 }
 
+function _ghPad(n) { return String(n).padStart(2, '0'); }
+function _ghToday() { const d = new Date(); return `${d.getFullYear()}-${_ghPad(d.getMonth()+1)}-${_ghPad(d.getDate())}`; }
+// Mes (ENE..DIC) de una fecha 'YYYY-MM-DD' del año visible; null si no es válida o es de otro año
+function _ghMonthOf(dateStr) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(dateStr || '');
+  if (!m || Number(m[1]) !== invYear) return null;
+  const mi = Number(m[2]) - 1;
+  return mi >= 0 && mi < 12 ? MONTHS[mi] : null;
+}
+function _ghFmtDate(dateStr) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(dateStr || '');
+  return m ? `${m[3]}/${m[2]}/${m[1]}` : '—';
+}
+// Fecha por defecto: hoy; si se está viendo otro año, el mismo día y mes de ese año
+function _ghDefaultDate() {
+  const now = new Date();
+  if (invYear === now.getFullYear()) return _ghToday();
+  const lastDay = new Date(invYear, now.getMonth() + 1, 0).getDate();
+  return `${invYear}-${_ghPad(now.getMonth()+1)}-${_ghPad(Math.min(now.getDate(), lastDay))}`;
+}
+
 function openInvPlus(section, ri) {
   _ipSection = section; _ipRi = ri; _ipMonth = null;
   const row = yearData[section] && yearData[section].rows[ri];
   document.getElementById('inv-plus-title').textContent = row ? row.label : '';
-  const sectionLabel = {ingresos:'¿A qué mes quieres añadir el ingreso?', gastos:'¿A qué mes quieres añadir el gasto?', inversiones:'¿A qué mes quieres añadir la inversión?'};
-  document.getElementById('inv-plus-step1-label').textContent = sectionLabel[section] || '¿A qué mes quieres añadirlo?';
-  // Build month grid
-  const grid = document.getElementById('inv-plus-month-grid');
-  const _curMonth = invYear === new Date().getFullYear() ? ['ENE','FEB','MAR','ABR','MAY','JUN','JUL','AGO','SEP','OCT','NOV','DIC'][new Date().getMonth()] : null;
-  grid.innerHTML = ['ENE','FEB','MAR','ABR','MAY','JUN','JUL','AGO','SEP','OCT','NOV','DIC'].map(m => {
-    const val = row && row[m] ? parseFloat(row[m]) : 0;
-    const haVal = val !== 0;
-    const isCur = m === _curMonth;
-    return `<button class="inv-plus-month-btn${isCur ? ' current-month' : ''}" onclick="selectInvPlusMonth('${m}')">
-      ${MONTHS_SHORT[m]}
-      ${haVal ? `<span style="display:block;font-size:9px;margin-top:2px;color:var(--text3);">${fmtInvEur(val)}</span>` : ''}
-    </button>`;
-  }).join('');
-  // Show step 1
-  document.getElementById('inv-plus-step1').classList.add('active');
-  document.getElementById('inv-plus-step2').classList.remove('active');
+  const dateEl = document.getElementById('inv-plus-date');
+  dateEl.min = `${invYear}-01-01`;
+  dateEl.max = `${invYear}-12-31`;
+  dateEl.value = _ghDefaultDate();
+  document.getElementById('inv-plus-title-input').value = '';
+  document.getElementById('inv-plus-amount').value = '';
+  document.getElementById('inv-plus-preview').style.display = 'none';
+  invPlusDateChanged();
+  // Directamente al formulario: el mes se deduce de la fecha
+  document.getElementById('inv-plus-step1').classList.remove('active');
+  document.getElementById('inv-plus-step2').classList.add('active');
   document.getElementById('inv-plus-modal').classList.add('open');
+  setTimeout(() => document.getElementById('inv-plus-amount').focus(), 50);
+}
+
+function invPlusDateChanged() {
+  _ipMonth = _ghMonthOf(document.getElementById('inv-plus-date').value);
+  document.getElementById('inv-plus-month-label').textContent = _ipMonth
+    ? (MONTHS_LABELS[_ipMonth] + ' ' + invYear)
+    : `Elige una fecha de ${invYear}`;
+  updateInvPlusPreview();
 }
 
 function selectInvPlusMonth(month) {
   _ipMonth = month;
-  const row = yearData[_ipSection] && yearData[_ipSection].rows[_ipRi];
-  const current = row && row[month] ? parseFloat(row[month]) : 0;
   document.getElementById('inv-plus-month-label').textContent = MONTHS_LABELS[month] || month;
   document.getElementById('inv-plus-amount').value = '';
   document.getElementById('inv-plus-preview').style.display = 'none';
@@ -6072,11 +6163,12 @@ function selectInvPlusMonth(month) {
 }
 
 function updateInvPlusPreview() {
-  const row = yearData[_ipSection] && yearData[_ipSection].rows[_ipRi];
-  const current = row && _ipMonth && row[_ipMonth] ? parseFloat(row[_ipMonth]) : 0;
+  const row = _ipSection && yearData[_ipSection] && yearData[_ipSection].rows[_ipRi];
+  const preview = document.getElementById('inv-plus-preview');
+  if (!_ipMonth) { preview.style.display = 'none'; return; }
+  const current = row && row[_ipMonth] ? parseFloat(row[_ipMonth]) : 0;
   const amtStr = document.getElementById('inv-plus-amount').value;
   const add = parseNumInput(amtStr);
-  const preview = document.getElementById('inv-plus-preview');
   if (!add || add <= 0) { preview.style.display = 'none'; return; } // confirmInvPlus() rechaza importes <= 0
   const newVal = Math.round((current + add) * 100) / 100;
   const rowLabel = row ? row.label : '';
@@ -6091,20 +6183,221 @@ function invPlusBack() {
 }
 
 async function confirmInvPlus() {
-  if (!_ipSection || _ipRi === null || !_ipMonth) return;
+  if (!_ipSection || _ipRi === null) return;
+  const dateEl = document.getElementById('inv-plus-date');
+  const month = _ghMonthOf(dateEl.value);
+  if (!month) { dateEl.focus(); return; }
   const amtStr = document.getElementById('inv-plus-amount').value;
-  const add = parseNumInput(amtStr);
+  const add = Math.round(parseNumInput(amtStr) * 100) / 100;
   if (!add || add <= 0) { document.getElementById('inv-plus-amount').focus(); return; }
   const row = yearData[_ipSection] && yearData[_ipSection].rows[_ipRi];
   if (!row) return;
-  const current = parseFloat(row[_ipMonth]) || 0;
+  const title = document.getElementById('inv-plus-title-input').value.trim();
+  const current = parseFloat(row[month]) || 0;
   const newVal = Math.round((current + add) * 100) / 100;
-  if (newVal !== 0) row[_ipMonth] = newVal; else delete row[_ipMonth];
+  if (newVal !== 0) row[month] = newVal; else delete row[month];
+  // Registro del gasto para el historial (fecha, importe y título)
+  if (!Array.isArray(row._entries)) row._entries = [];
+  row._entries.push({ id: 'e_' + Date.now() + '_' + Math.random().toString(36).slice(2, 8), date: dateEl.value, amount: add, title });
   // Cerrar (y limpiar _ipSection/_ipRi/_ipMonth) antes del await para que un
   // segundo Enter/clic durante el guardado no vuelva a sumar el importe.
   closeInvPlus();
   await saveYearData();
   renderInvTable();
+}
+
+// ── HISTORIAL DE GASTOS ──────────────────────────────────────
+// Usa yearData.gastos del año visible. Cada fila guarda sus gastos en row._entries
+// ({id, date, amount, title}); lo que hay en la celda del mes y no está en
+// _entries (importes escritos a mano) se muestra como "importe sin detalle".
+let _ghFolder = null;   // id de apartado, '' = sin apartado, null = todas
+let _ghRowId = null;    // id de la fila (estable aunque se reordenen las filas)
+let _ghEditId = null;   // id de la entrada en edición
+let _ghDelId = null;    // id de la entrada pendiente de confirmar borrado
+
+function _ghGroups() { return (yearData && yearData.gastos && yearData.gastos.groups) || []; }
+function _ghRowsInFolder(folder) {
+  const rows = (yearData && yearData.gastos && yearData.gastos.rows) || [];
+  const groups = _ghGroups();
+  if (folder === null) return rows;
+  if (folder === '') return rows.filter(r => !r.group || !groups.find(g => g.id === r.group));
+  return rows.filter(r => r.group === folder);
+}
+function _ghCurrentRow() {
+  const rows = (yearData && yearData.gastos && yearData.gastos.rows) || [];
+  return rows.find(r => r.id === _ghRowId) || null;
+}
+
+function openGastoHist() {
+  _ghEditId = null; _ghDelId = null;
+  const groups = _ghGroups();
+  _ghFolder = groups.length ? groups[0].id : null;
+  if (groups.length && !_ghRowsInFolder(_ghFolder).length) {
+    const withRows = groups.find(g => _ghRowsInFolder(g.id).length);
+    _ghFolder = withRows ? withRows.id : (_ghRowsInFolder('').length ? '' : _ghFolder);
+  }
+  _ghRowId = null;
+  document.getElementById('gh-title').textContent = `Historial de gastos · ${invYear}`;
+  ghRenderSelects();
+  ghRenderContent();
+  document.getElementById('gh-modal').classList.add('open');
+}
+function closeGastoHist() {
+  const el = document.getElementById('gh-modal');
+  if (el) el.classList.remove('open');
+  _ghEditId = null; _ghDelId = null;
+}
+
+function ghRenderSelects() {
+  const groups = _ghGroups();
+  const folderSel = document.getElementById('gh-folder');
+  let opts = '';
+  if (!groups.length) {
+    opts = `<option value="__all__">Todos los gastos</option>`;
+  } else {
+    opts = groups.map(g => `<option value="${esc(g.id)}">${esc(g.label)} (${_ghRowsInFolder(g.id).length})</option>`).join('');
+    const none = _ghRowsInFolder('').length;
+    if (none) opts += `<option value="">Sin apartado (${none})</option>`;
+  }
+  folderSel.innerHTML = opts;
+  folderSel.value = _ghFolder === null ? '__all__' : _ghFolder;
+  const rows = _ghRowsInFolder(_ghFolder);
+  if (!rows.find(r => r.id === _ghRowId)) _ghRowId = rows.length ? rows[0].id : null;
+  const rowSel = document.getElementById('gh-row');
+  rowSel.innerHTML = rows.length
+    ? rows.map(r => `<option value="${esc(r.id)}">${esc(r.label || 'Sin nombre')}</option>`).join('')
+    : `<option value="">— Sin gastos —</option>`;
+  rowSel.value = _ghRowId || '';
+  rowSel.disabled = !rows.length;
+}
+function ghFolderChanged() {
+  const v = document.getElementById('gh-folder').value;
+  _ghFolder = v === '__all__' ? null : v;
+  _ghRowId = null; _ghEditId = null; _ghDelId = null;
+  ghRenderSelects(); ghRenderContent();
+}
+function ghRowChanged() {
+  _ghRowId = document.getElementById('gh-row').value || null;
+  _ghEditId = null; _ghDelId = null;
+  ghRenderContent();
+}
+
+function ghRenderContent() {
+  const el = document.getElementById('gh-content');
+  const row = _ghCurrentRow();
+  if (!row) { el.innerHTML = `<div class="hist-empty">No hay gastos en esta carpeta</div>`; return; }
+  const entries = Array.isArray(row._entries) ? row._entries : [];
+  // Importes sin detalle: lo que hay en la celda del mes menos lo registrado con fecha
+  const legacy = [];
+  MONTHS.forEach((m, mi) => {
+    const cell = parseFloat(row[m]) || 0;
+    const sumEntries = entries.filter(e => _ghMonthOf(e.date) === m).reduce((s, e) => s + (parseFloat(e.amount) || 0), 0);
+    const rest = Math.round((cell - sumEntries) * 100) / 100;
+    if (Math.abs(rest) >= 0.01) legacy.push({ mi, m, amount: rest });
+  });
+  const total = rowMonthTotal(row);
+  if (!entries.length && !legacy.length) {
+    el.innerHTML = `<div class="gh-total"><span>Total ${invYear}</span><strong>${fmtEur(0)}</strong></div>
+      <div class="hist-empty">Aún no hay gastos. Añádelos con el botón + de la fila.</div>`;
+    return;
+  }
+  // Agrupar por mes, del más reciente al más antiguo
+  let html = `<div class="gh-total"><span>Total ${invYear}</span><strong>${fmtEur(total)}</strong></div><div class="gh-list">`;
+  for (let mi = 11; mi >= 0; mi--) {
+    const m = MONTHS[mi];
+    const mEntries = entries.filter(e => _ghMonthOf(e.date) === m)
+      .sort((a, b) => (b.date || '').localeCompare(a.date || ''));
+    const mLegacy = legacy.find(l => l.mi === mi);
+    if (!mEntries.length && !mLegacy) continue;
+    html += `<div class="gh-month-head">${MONTHS_LABELS[m]} · ${fmtEur(parseFloat(row[m]) || 0)}</div>`;
+    mEntries.forEach(e => { html += ghEntryHtml(e); });
+    if (mLegacy) {
+      html += `<div class="gh-item legacy"><div class="gh-item-top">
+        <div class="gh-item-main"><div class="gh-item-title untitled">Importe sin detalle</div>
+        <div class="gh-item-date">${MONTHS_LABELS[m]} · anotado directamente en la tabla</div></div>
+        <div class="gh-item-amount">${fmtEur(mLegacy.amount)}</div></div></div>`;
+    }
+  }
+  // Entradas con una fecha fuera del año visible (no deberían existir, pero no se ocultan)
+  entries.filter(e => !_ghMonthOf(e.date)).forEach(e => { html += ghEntryHtml(e); });
+  html += `</div>`;
+  el.innerHTML = html;
+}
+
+function ghEntryHtml(e) {
+  const id = esc(e.id);
+  const title = (e.title || '').trim();
+  const top = `<div class="gh-item-top">
+      <div class="gh-item-main">
+        <div class="gh-item-title${title ? '' : ' untitled'}">${title ? esc(title) : 'Sin título'}</div>
+        <div class="gh-item-date">${_ghFmtDate(e.date)}</div>
+      </div>
+      <div class="gh-item-amount">${fmtEur(parseFloat(e.amount) || 0)}</div>
+      <button class="gh-item-btn" onclick="ghStartEdit('${id}')" title="Editar" aria-label="Editar gasto">✎</button>
+      <button class="gh-item-btn del" onclick="ghAskDelete('${id}')" title="Eliminar" aria-label="Eliminar gasto">✕</button>
+    </div>`;
+  let extra = '';
+  if (_ghEditId === e.id) {
+    extra = `<div class="gh-edit">
+      <div class="two-col">
+        <div class="field"><label for="gh-edit-date">Fecha</label><input type="date" id="gh-edit-date" min="${invYear}-01-01" max="${invYear}-12-31" value="${esc(e.date || '')}"></div>
+        <div class="field"><label for="gh-edit-amount">Importe (€)</label><input type="text" inputmode="decimal" id="gh-edit-amount" value="${esc(String(e.amount).replace('.', ','))}" onfocus="this.select()"></div>
+      </div>
+      <div class="field"><label for="gh-edit-title">Título</label><input type="text" id="gh-edit-title" maxlength="120" value="${esc(title)}" placeholder="Sin título" onkeydown="if(event.key==='Enter')ghSaveEdit()"></div>
+      <div class="gh-del-row"><button class="btn-cancel" onclick="ghCancel()">Cancelar</button><button class="btn-save" onclick="ghSaveEdit()">Guardar</button></div>
+    </div>`;
+  } else if (_ghDelId === e.id) {
+    extra = `<div class="gh-del-row">¿Eliminar este gasto?
+      <button class="btn-cancel" onclick="ghCancel()">No</button><button class="btn-danger" onclick="ghConfirmDelete()">Eliminar</button></div>`;
+  }
+  return `<div class="gh-item">${top}${extra}</div>`;
+}
+
+function ghStartEdit(id) { _ghEditId = id; _ghDelId = null; ghRenderContent(); setTimeout(() => document.getElementById('gh-edit-amount')?.focus(), 30); }
+function ghAskDelete(id) { _ghDelId = id; _ghEditId = null; ghRenderContent(); }
+function ghCancel() { _ghEditId = null; _ghDelId = null; ghRenderContent(); }
+
+// Suma (o resta, con delta negativo) un importe a la celda del mes, redondeando a céntimos
+function _ghAddToMonth(row, month, delta) {
+  if (!month) return;
+  const v = Math.round(((parseFloat(row[month]) || 0) + delta) * 100) / 100;
+  if (v !== 0) row[month] = v; else delete row[month];
+}
+
+async function ghSaveEdit() {
+  const row = _ghCurrentRow();
+  if (!row || !Array.isArray(row._entries)) return;
+  const entry = row._entries.find(e => e.id === _ghEditId);
+  if (!entry) return;
+  const dateEl = document.getElementById('gh-edit-date');
+  const amtEl = document.getElementById('gh-edit-amount');
+  const newMonth = _ghMonthOf(dateEl.value);
+  if (!newMonth) { dateEl.focus(); return; }
+  const newAmount = Math.round(parseNumInput(amtEl.value) * 100) / 100;
+  if (!newAmount || newAmount <= 0) { amtEl.focus(); return; }
+  _ghAddToMonth(row, _ghMonthOf(entry.date), -(parseFloat(entry.amount) || 0));
+  _ghAddToMonth(row, newMonth, newAmount);
+  entry.date = dateEl.value;
+  entry.amount = newAmount;
+  entry.title = document.getElementById('gh-edit-title').value.trim();
+  _ghEditId = null;
+  ghRenderContent();
+  renderInvTable();
+  await saveYearData();
+}
+
+async function ghConfirmDelete() {
+  const row = _ghCurrentRow();
+  if (!row || !Array.isArray(row._entries)) return;
+  const entry = row._entries.find(e => e.id === _ghDelId);
+  _ghDelId = null;
+  if (!entry) { ghRenderContent(); return; }
+  _ghAddToMonth(row, _ghMonthOf(entry.date), -(parseFloat(entry.amount) || 0));
+  row._entries = row._entries.filter(e => e.id !== entry.id);
+  if (!row._entries.length) delete row._entries;
+  ghRenderContent();
+  renderInvTable();
+  await saveYearData();
 }
 
 function closeInvPlus() {
@@ -6115,7 +6408,7 @@ function closeInvPlus() {
 // Recargar datos desde la nube al volver a la app (otro dispositivo, otra pestaña)
 let _lastSyncTs = 0;
 function _editModalOpen() {
-  return !!document.querySelector('.modal-overlay.open, .confirm-overlay.open, #inv-plus-modal.open, #pf-txn-modal.open');
+  return !!document.querySelector('.modal-overlay.open, .confirm-overlay.open, #inv-plus-modal.open, #pf-txn-modal.open, #gh-modal.open');
 }
 document.addEventListener('visibilitychange', async () => {
   if (document.visibilityState === 'hidden' && currentUser) {
@@ -6148,7 +6441,10 @@ document.addEventListener('visibilitychange', async () => {
       const editSeq = _localEditSeq;
       const yearSeq = _invYearLoadSeq;
       // Obsoleto si durante la recarga hubo logout, una edición/guardado o un cambio de año
-      const isStale = () => gen !== _sessionGen || editSeq !== _localEditSeq || yearSeq !== _invYearLoadSeq || _saveYearTimer !== null || _editModalOpen();
+      // Foco en una celda de tabla: su texto aún no confirmado (sin evento change) se
+      // perdería al repintar, y su índice de fila apuntaría a los datos recargados.
+      const focusInIsland = () => { const ae = document.activeElement; return !!(ae && ae.closest && ae.closest('.inv-island')); };
+      const isStale = () => gen !== _sessionGen || editSeq !== _localEditSeq || yearSeq !== _invYearLoadSeq || _saveYearTimer !== null || _editModalOpen() || focusInIsland();
       try {
         await loadStateFromCloud(isStale);
         // loadStateFromCloud() sustituye _ccState, pero la calculadora ya inicializada
@@ -6163,6 +6459,9 @@ document.addEventListener('visibilitychange', async () => {
         // Sin conexión o recarga obsoleta: se conserva el estado en memoria (no se vacía)
       }
       if (gen !== _sessionGen) return; // logout durante la recarga: no pintar nada
+      // Mismo criterio que saveYearDataAndRender(): no repintar con el foco en una tabla
+      // (render() también repinta las tablas si su vista está visible); se repinta al salir.
+      if (focusInIsland()) { _invRenderPending = true; return; }
       render();
       renderInvTable();
     }
