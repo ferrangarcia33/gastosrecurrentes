@@ -440,6 +440,9 @@ body {
 .gh-month-head { font-size:10px; text-transform:uppercase; letter-spacing:.1em; color:var(--text3); font-weight:600; margin:8px 0 0; }
 .gh-edit { margin-top:10px; }
 .gh-edit .field { margin-bottom:10px; }
+.gh-sum-row { display:flex; align-items:center; gap:8px; background:var(--surface2); border:1px solid var(--border); border-radius:var(--radius-xs); padding:10px 12px; cursor:pointer; font-family:inherit; color:inherit; text-align:left; width:100%; }
+.gh-sum-row:hover { border-color:var(--border2); }
+.gh-sum-row .gh-item-title { flex:1; min-width:0; }
 .gh-del-row { display:flex; justify-content:flex-end; align-items:center; gap:8px; margin-top:8px; font-size:12px; color:var(--text2); }
 
 /* Plus modal steps */
@@ -1821,7 +1824,7 @@ body.light .tag { background: var(--surface2); }
 
   <div class="toolbar">
     <span style="font-size:12px;font-family:'Inter',sans-serif;color:var(--text3);">filtrar:</span>
-    <button class="filter-pill active" data-fval="all" onclick="setFilter(this)">Todos</button>
+    <button class="filter-pill active" id="filter-pill-all" onclick="setFilter(this)">Todos</button>
     <div id="cat-filter-pills"></div>
     <div class="toolbar-spacer"></div>
     <select class="sort-select" onchange="setSort(this.value)" aria-label="Ordenar gastos">
@@ -2111,6 +2114,7 @@ body.light .tag { background: var(--surface2); }
       <div class="field"><label for="gh-folder">Carpeta</label><select id="gh-folder" onchange="ghFolderChanged()"></select></div>
       <div class="field"><label for="gh-row">Gasto</label><select id="gh-row" onchange="ghRowChanged()"></select></div>
     </div>
+    <div class="field"><label for="gh-month">Mes</label><select id="gh-month" onchange="ghMonthChanged()"></select></div>
     <div id="gh-content"></div>
     <div style="display:flex;justify-content:flex-end;">
       <button class="btn-cancel" onclick="closeGastoHist()">Cerrar</button>
@@ -2481,7 +2485,7 @@ function doLogout() {
   pm        = JSON.parse(JSON.stringify(DEF_PM));
   cats      = JSON.parse(JSON.stringify(DEF_CATS));
   nextId    = 1;
-  filterCat = 'all';
+  filterCat = null;
   sortMode  = 'default';
   const sortSel = document.querySelector('.sort-select');
   if (sortSel) sortSel.value = 'default';
@@ -2757,7 +2761,7 @@ let pm     = JSON.parse(JSON.stringify(DEF_PM));
 let cats   = JSON.parse(JSON.stringify(DEF_CATS));
 let nextId = 1;
 
-let filterCat = 'all';
+let filterCat = null; // null = "Todos" (no colisiona con ninguna categoría, ni siquiera una llamada "all")
 let sortMode  = 'default';
 let editingId = null;
 let deletingId = null;
@@ -2958,14 +2962,14 @@ function renderFilterPills() {
     `<button class="filter-pill${filterCat === c.label ? ' active' : ''}" data-fval="${esc(c.label)}" onclick="setFilter(this)" style="display:inline-block;margin-left:4px;">${esc(c.label)}</button>`
   ).join('');
   // sync "Todos" pill
-  document.querySelector('.filter-pill[data-fval="all"]').classList.toggle('active', filterCat === 'all');
+  document.getElementById('filter-pill-all').classList.toggle('active', filterCat === null);
 }
 
 function setFilter(btn) {
-  filterCat = btn.dataset.fval;
+  filterCat = btn.id === 'filter-pill-all' ? null : btn.dataset.fval;
   renderFilterPills();
   // keep "Todos" in sync
-  document.querySelector('.filter-pill[data-fval="all"]').classList.toggle('active', filterCat === 'all');
+  document.getElementById('filter-pill-all').classList.toggle('active', filterCat === null);
   render();
 }
 
@@ -2974,7 +2978,7 @@ function setSort(val) { sortMode = val; render(); }
 // ── SORT / FILTER ─────────────────────────────────────────────
 function getItems(freq) {
   let items = data.filter(d => d.freq === freq);
-  if (filterCat !== 'all') items = items.filter(d => d.cat === filterCat);
+  if (filterCat !== null) items = items.filter(d => d.cat === filterCat);
   if (sortMode === 'price-desc') items.sort((a,b) => b.amount - a.amount);
   else if (sortMode === 'price-asc') items.sort((a,b) => a.amount - b.amount);
   else if (sortMode === 'date-asc') items.sort((a,b) => {
@@ -3040,11 +3044,11 @@ function renderCol(freq, title, colId) {
     }
   } else {
     // Group by category — show all cats when filter=all, only matching cat when filtered
-    const allItemsForFreq = data.filter(d => d.freq === freq && (filterCat === 'all' || d.cat === filterCat));
+    const allItemsForFreq = data.filter(d => d.freq === freq && (filterCat === null || d.cat === filterCat));
     let anyRendered = false;
     const renderedLabels = new Set(); // dos categorías con el mismo nombre no deben duplicar los gastos
     cats.forEach(c => {
-      if (filterCat !== 'all' && c.label !== filterCat) return;
+      if (filterCat !== null && c.label !== filterCat) return;
       if (renderedLabels.has(c.label)) return;
       renderedLabels.add(c.label);
       const cItems = allItemsForFreq.filter(d => d.cat === c.label);
@@ -3280,7 +3284,7 @@ async function saveCats() {
   // Remap items whose category was deleted → first available category
   const validLabels = new Set(cats.map(c => c.label));
   data = data.map(d => validLabels.has(d.cat) ? d : {...d, cat: cats[0]?.label || ''});
-  if (filterCat !== 'all' && !cats.find(c => c.label === filterCat)) filterCat = 'all';
+  if (filterCat !== null && !cats.find(c => c.label === filterCat)) filterCat = null;
   closeCatModal(); await persist(); render();
 }
 
@@ -4934,8 +4938,11 @@ function makeTotalRow(totals, label, cssClass, showPct, rows) {
   if (showPct) {
     // Redondeo para eliminar el error de coma flotante (30,9 + 33,3 + 35,8 = 99.99999999999999)
     const pctSum = Math.round((rows || []).reduce((s, r) => s + (parseFloat(r._pct) || 0), 0) * 1e6) / 1e6;
-    const pctDisplay = pctSum ? `${pctSum.toFixed(0)}%` : '—';
-    const color = pctSum > 100 ? 'var(--red)' : pctSum === 100 ? 'var(--green)' : 'var(--text2)';
+    // Texto y color se calculan sobre el mismo valor (2 decimales): con toFixed(0) una suma
+    // de 99,9 se mostraba como "100%" sin el verde, y 100,4 como "100%" en rojo.
+    const pctShown = Math.round(pctSum * 100) / 100;
+    const pctDisplay = pctShown ? `${String(pctShown).replace('.', ',')}%` : '—';
+    const color = pctShown > 100 ? 'var(--red)' : pctShown === 100 ? 'var(--green)' : 'var(--text2)';
     pctCell = `<td class="inv-pct-cell" style="background:var(--surface2);text-align:center;font-size:11px;font-weight:700;color:${color};padding:8px 4px;">${pctDisplay}</td>`;
   }
   let html = `<tr class="inv-total-row ${cssClass}"><td>${label}</td>${pctCell}`;
@@ -6026,7 +6033,7 @@ async function loadStateFromCloud(isStale) {
   if (nextId <= maxId) nextId = maxId + 1;
   // Si la categoría filtrada ya no existe en los datos recargados (renombrada o borrada
   // en otro dispositivo), volver a "Todos" igual que hace saveCats().
-  if (filterCat !== 'all' && !(Array.isArray(cats) && cats.some(c => c.label === filterCat))) filterCat = 'all';
+  if (filterCat !== null && !(Array.isArray(cats) && cats.some(c => c.label === filterCat))) filterCat = null;
   // Pre-load compound calc state from cloud so the calculadora opens instantly
   try {
     if (rawCompound) {
@@ -6214,6 +6221,8 @@ let _ghFolder = null;   // id de apartado, '' = sin apartado, null = todas
 let _ghRowId = null;    // id de la fila (estable aunque se reordenen las filas)
 let _ghEditId = null;   // id de la entrada en edición
 let _ghDelId = null;    // id de la entrada pendiente de confirmar borrado
+let _ghMonth = null;    // 'ENE'..'DIC' para filtrar por mes; null = todo el año
+const _GH_ALL_ROWS = '__allrows__'; // valor de "Todos" en el selector de gasto
 
 function _ghGroups() { return (yearData && yearData.gastos && yearData.gastos.groups) || []; }
 function _ghRowsInFolder(folder) {
@@ -6237,6 +6246,7 @@ function openGastoHist() {
     _ghFolder = withRows ? withRows.id : (_ghRowsInFolder('').length ? '' : _ghFolder);
   }
   _ghRowId = null;
+  _ghMonth = null;
   document.getElementById('gh-title').textContent = `Historial de gastos · ${invYear}`;
   ghRenderSelects();
   ghRenderContent();
@@ -6262,13 +6272,54 @@ function ghRenderSelects() {
   folderSel.innerHTML = opts;
   folderSel.value = _ghFolder === null ? '__all__' : _ghFolder;
   const rows = _ghRowsInFolder(_ghFolder);
-  if (!rows.find(r => r.id === _ghRowId)) _ghRowId = rows.length ? rows[0].id : null;
+  if (_ghRowId === _GH_ALL_ROWS && !rows.length) _ghRowId = null;
+  if (_ghRowId !== _GH_ALL_ROWS && !rows.find(r => r.id === _ghRowId)) _ghRowId = rows.length ? rows[0].id : null;
   const rowSel = document.getElementById('gh-row');
   rowSel.innerHTML = rows.length
-    ? rows.map(r => `<option value="${esc(r.id)}">${esc(r.label || 'Sin nombre')}</option>`).join('')
+    ? `<option value="${_GH_ALL_ROWS}">Todos (${rows.length})</option>`
+      + rows.map(r => `<option value="${esc(r.id)}">${esc(r.label || 'Sin nombre')}</option>`).join('')
     : `<option value="">— Sin gastos —</option>`;
   rowSel.value = _ghRowId || '';
   rowSel.disabled = !rows.length;
+  const monthSel = document.getElementById('gh-month');
+  monthSel.innerHTML = `<option value="">Todo el año</option>`
+    + MONTHS.map(m => `<option value="${m}">${MONTHS_LABELS[m]}</option>`).join('');
+  monthSel.value = _ghMonth || '';
+}
+function ghMonthChanged() {
+  _ghMonth = document.getElementById('gh-month').value || null;
+  _ghEditId = null; _ghDelId = null;
+  ghRenderContent();
+}
+// Desde la vista "Todos": abrir el detalle de un gasto concreto
+function ghOpenRow(id) {
+  _ghRowId = id; _ghEditId = null; _ghDelId = null;
+  ghRenderSelects(); ghRenderContent();
+}
+// Total de una fila en el periodo elegido (mes o año completo)
+function _ghRowPeriodTotal(row) {
+  return _ghMonth ? (parseFloat(row[_ghMonth]) || 0) : rowMonthTotal(row);
+}
+function _ghPeriodLabel() {
+  return _ghMonth ? `${MONTHS_LABELS[_ghMonth]} ${invYear}` : `${invYear}`;
+}
+// Vista "Todos": total de la carpeta en el periodo y desglose por gasto
+function ghRenderAllRows(el) {
+  const rows = _ghRowsInFolder(_ghFolder);
+  const items = rows.map(r => ({ r, total: _ghRowPeriodTotal(r) }));
+  const sum = Math.round(items.reduce((s, x) => s + x.total, 0) * 100) / 100;
+  let html = `<div class="gh-total"><span>Total ${_ghPeriodLabel()}</span><strong>${fmtEur(sum)}</strong></div>`;
+  const withAmount = items.filter(x => Math.abs(x.total) >= 0.01).sort((a, b) => b.total - a.total);
+  if (!withAmount.length) {
+    el.innerHTML = html + `<div class="hist-empty">No hay gastos en este periodo.</div>`;
+    return;
+  }
+  html += `<div class="gh-list">` + withAmount.map(x =>
+    `<button type="button" class="gh-sum-row" onclick="ghOpenRow('${esc(x.r.id)}')" aria-label="Ver detalle de ${esc(x.r.label || 'Sin nombre')}">
+      <span class="gh-item-title">${esc(x.r.label || 'Sin nombre')}</span>
+      <span class="gh-item-amount">${fmtEur(x.total)}</span>
+    </button>`).join('') + `</div>`;
+  el.innerHTML = html;
 }
 function ghFolderChanged() {
   const v = document.getElementById('gh-folder').value;
@@ -6284,6 +6335,7 @@ function ghRowChanged() {
 
 function ghRenderContent() {
   const el = document.getElementById('gh-content');
+  if (_ghRowId === _GH_ALL_ROWS) { ghRenderAllRows(el); return; }
   const row = _ghCurrentRow();
   if (!row) { el.innerHTML = `<div class="hist-empty">No hay gastos en esta carpeta</div>`; return; }
   const entries = Array.isArray(row._entries) ? row._entries : [];
@@ -6302,13 +6354,16 @@ function ghRenderContent() {
     return;
   }
   // Agrupar por mes, del más reciente al más antiguo
-  let html = `<div class="gh-total"><span>Total ${invYear}</span><strong>${fmtEur(total)}</strong></div><div class="gh-list">`;
+  let html = `<div class="gh-total"><span>Total ${_ghPeriodLabel()}</span><strong>${fmtEur(_ghRowPeriodTotal(row))}</strong></div><div class="gh-list">`;
+  let anyShown = false;
   for (let mi = 11; mi >= 0; mi--) {
     const m = MONTHS[mi];
+    if (_ghMonth && m !== _ghMonth) continue;
     const mEntries = entries.filter(e => _ghMonthOf(e.date) === m)
       .sort((a, b) => (b.date || '').localeCompare(a.date || ''));
     const mLegacy = legacy.find(l => l.mi === mi);
     if (!mEntries.length && !mLegacy) continue;
+    anyShown = true;
     html += `<div class="gh-month-head">${MONTHS_LABELS[m]} · ${fmtEur(parseFloat(row[m]) || 0)}</div>`;
     mEntries.forEach(e => { html += ghEntryHtml(e); });
     if (mLegacy) {
@@ -6319,7 +6374,8 @@ function ghRenderContent() {
     }
   }
   // Entradas con una fecha fuera del año visible (no deberían existir, pero no se ocultan)
-  entries.filter(e => !_ghMonthOf(e.date)).forEach(e => { html += ghEntryHtml(e); });
+  if (!_ghMonth) entries.filter(e => !_ghMonthOf(e.date)).forEach(e => { anyShown = true; html += ghEntryHtml(e); });
+  if (!anyShown) html += `<div class="hist-empty">No hay gastos en ${MONTHS_LABELS[_ghMonth] || 'este periodo'}.</div>`;
   html += `</div>`;
   el.innerHTML = html;
 }
